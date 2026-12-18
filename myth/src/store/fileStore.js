@@ -41,6 +41,17 @@ export async function deleteBlob(id) {
   });
 }
 
+/** Remove every stored file. Clearing works while other tabs hold the database open; deleting it would wait for them. */
+export async function clearBlobs() {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 export async function downloadBlob(id, name) {
   const blob = await getBlob(id);
   if (!blob) return;

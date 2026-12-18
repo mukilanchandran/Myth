@@ -1,6 +1,6 @@
 // Background push digest — runs on a schedule (see netlify/functions/push-digest-*.mjs).
 // For every sync key it reads the latest synced backup, computes today's
-// reminders (same rules as src/notify.js pendingReminders) and delivers them
+// reminders (same rules as src/services/notify.js pendingReminders) and delivers them
 // as Web Push notifications to every device registered under that key —
 // even when the app is fully closed.
 //
@@ -12,7 +12,7 @@
 //   PUSH_TZ_OFFSET_MIN                   — minutes from UTC, default 330 (IST)
 import webpush from 'web-push';
 import dayjs from 'dayjs';
-import { smartNotifications, isMuted, composeDigest } from '../../src/ai/notifications.js';
+import { smartNotifications, isMuted, composeDigest } from '../../src/ai/reminders/notifications.js';
 import { syncKeys, namespaceFor } from './auth.mjs';
 import { readIndex, writeIndex, readBackupState } from './store.mjs';
 
@@ -40,12 +40,13 @@ const localNow = () => new Date(Date.now() + TZ_OFFSET_MIN * 60_000);
 // `now` is already shifted into the user's timezone (localNow), so wrapping it in
 // dayjs on a UTC server yields the user's local hours and dates. Returns the
 // notifications worth a lock screen, most important first, minus muted ones.
-export function computeReminders(state, now = localNow()) {
+export function computeReminders(state, now = localNow(), keep = () => true) {
   if (!state || state.settings?.notifications === false) return [];
   const at = dayjs(now);
   return smartNotifications(state, at)
     .filter((n) => !isMuted(n, state.notifyMuted, at))
     .filter((n) => n.level !== 'fyi')
+    .filter(keep)
     .slice(0, 4);
 }
 
@@ -75,7 +76,9 @@ export async function pushToNamespace(store, ns, payload) {
 }
 
 /** The scheduled job: one digest per sync key. Returns counts for the log. */
-export async function runDigest(store, { label = 'digest' } = {}) {
+// kinds: only these notification kinds (the 6 PM plan check-in); otherwise
+// everything except the plan check-in, which has its own 6 PM push.
+export async function runDigest(store, { label = 'digest', kinds = null, greet = true } = {}) {
   configureVapid();
   const now = localNow();
   const greeting = now.getUTCHours() < 12 ? 'morning' : now.getUTCHours() < 17 ? 'afternoon' : 'evening';
@@ -88,10 +91,10 @@ export async function runDigest(store, { label = 'digest' } = {}) {
     if (!Object.keys(idx.push).length) { totals.skipped++; continue; }
 
     const backup = await readBackupState(store, ns, idx);
-    const reminders = computeReminders(backup?.state, now);
+    const reminders = computeReminders(backup?.state, now, (n) => (kinds ? kinds.includes(n.kind) : n.kind !== 'planCheck'));
     if (!reminders.length) { totals.skipped++; continue; }
 
-    const digest = composeDigest(reminders, greeting);
+    const digest = composeDigest(reminders, greet ? greeting : null);
     const payload = {
       title: digest.title,
       body: digest.body,

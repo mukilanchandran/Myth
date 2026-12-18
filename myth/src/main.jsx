@@ -11,10 +11,10 @@ import '@mantine/notifications/styles.css';
 import '@mantine/charts/styles.css';
 import '@mantine/dropzone/styles.css';
 import '@mantine/spotlight/styles.css';
-import './styles.css';
+import './app/styles.css';
 
-import { theme } from './theme';
-import App from './App';
+import { theme } from './app/theme';
+import App from './app/App';
 import { useStore } from './store/useStore';
 import { useUI } from './store/useUI';
 

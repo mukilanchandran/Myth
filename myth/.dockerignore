@@ -12,4 +12,7 @@ npm-debug.log*
 .idea
 .DS_Store
 README.md
+docs
+design
+tests
 *.tmp.mjs
